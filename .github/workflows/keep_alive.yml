@@ -1,0 +1,49 @@
+name: Keep Smart Fruit Classifier Alive
+
+on:
+  schedule:
+    # Runs every 6 hours (UTC)
+    - cron: '0 */6 * * *'
+  workflow_dispatch: # Allows manual trigger from the Actions tab
+
+jobs:
+  wake-app:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Playwright
+        run: |
+          pip install playwright
+          playwright install chromium
+
+      - name: Visit and Wake Streamlit App
+        env:
+          APP_URL: "https://smart-fruit-classifier.streamlit.app/"
+        run: |
+          python -c "
+          import os
+          from playwright.sync_api import sync_playwright
+
+          url = os.environ['APP_URL']
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.goto(url, wait_until='networkidle', timeout=60000)
+              page.wait_for_timeout(5000)
+
+              # Click the wake button if the app is in sleep mode
+              wake_button = page.locator('button:has-text(\"Yes, get this app back up!\")')
+              if wake_button.count() > 0:
+                  print('App is sleeping. Clicking the wake button...')
+                  wake_button.click()
+                  # Wait 25 seconds for the TensorFlow model to load into memory
+                  page.wait_for_timeout(25000)
+              else:
+                  print('App is already active.')
+
+              browser.close()
+          "
